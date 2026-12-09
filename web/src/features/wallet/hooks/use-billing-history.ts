@@ -60,7 +60,7 @@ export function useBillingHistory(options: UseBillingHistoryOptions = {}) {
   /**
    * Fetch billing history
    */
-  const fetchBillingHistory = useCallback(async () => {
+  const fetchBillingHistory = useCallback(async (): Promise<boolean> => {
     const requestId = ++requestIdRef.current
     setLoading(true)
     try {
@@ -68,21 +68,24 @@ export function useBillingHistory(options: UseBillingHistoryOptions = {}) {
         ? await getAllBillingHistory(page, pageSize, debouncedKeyword)
         : await getUserBillingHistory(page, pageSize, debouncedKeyword)
 
-      if (requestId !== requestIdRef.current) return
+      if (requestId !== requestIdRef.current) return false
 
       if (isApiSuccess(response) && response.data) {
         setRecords(response.data.items || [])
         setTotal(response.data.total || 0)
+        return true
       } else {
         handleServerError(response, i18next.t('Failed to load billing history'))
         setRecords([])
         setTotal(0)
+        return false
       }
     } catch (error) {
-      if (requestId !== requestIdRef.current) return
+      if (requestId !== requestIdRef.current) return false
       handleServerError(error, i18next.t('Failed to load billing history'))
       setRecords([])
       setTotal(0)
+      return false
     } finally {
       if (requestId === requestIdRef.current) {
         setLoading(false)

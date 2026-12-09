@@ -2,6 +2,7 @@ package model
 
 import (
 	"maps"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/QuantumNous/new-api/setting/performance_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 	"github.com/QuantumNous/new-api/setting/system_setting"
+	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 )
 
@@ -95,6 +97,11 @@ func InitOptionMap() {
 	common.OptionMap["Price"] = strconv.FormatFloat(operation_setting.Price, 'f', -1, 64)
 	common.OptionMap["USDExchangeRate"] = strconv.FormatFloat(operation_setting.USDExchangeRate, 'f', -1, 64)
 	common.OptionMap["MinTopUp"] = strconv.Itoa(operation_setting.MinTopUp)
+	common.OptionMap["RazorpayKeyId"] = setting.RazorpayKeyID
+	common.OptionMap["RazorpayKeySecret"] = setting.RazorpayKeySecret
+	common.OptionMap["RazorpayWebhookSecret"] = setting.RazorpayWebhookSecret
+	common.OptionMap["RazorpayINRPerUSD"] = strconv.FormatFloat(setting.RazorpayINRPerUSD, 'f', -1, 64)
+	common.OptionMap["RazorpayMinTopUpINR"] = strconv.FormatFloat(setting.RazorpayMinTopUpINR, 'f', -1, 64)
 	common.OptionMap["StripeMinTopUp"] = strconv.Itoa(setting.StripeMinTopUp)
 	common.OptionMap["StripeApiSecret"] = setting.StripeApiSecret
 	common.OptionMap["StripeWebhookSecret"] = setting.StripeWebhookSecret
@@ -270,6 +277,35 @@ func validateOptionValue(key string, value string) error {
 	if key == "ResendKeyConfigured" {
 		return common.NewMessage("Resend key configuration status is read-only")
 	}
+	switch key {
+	case "RazorpayKeyId":
+		keyID := strings.TrimSpace(value)
+		if keyID != "" && !strings.HasPrefix(keyID, setting.RazorpayTestKeyIDPrefix) {
+			return common.NewMessage("Razorpay Key ID must be a Test Mode key beginning with rzp_test_")
+		}
+	case "RazorpayINRPerUSD":
+		rate, err := decimal.NewFromString(value)
+		if err != nil || rate.IsNegative() {
+			return common.NewMessage("Razorpay INR-per-USD rate must be a non-negative finite number")
+		}
+		rateFloat, err := strconv.ParseFloat(value, 64)
+		if err != nil || math.IsInf(rateFloat, 0) || math.IsNaN(rateFloat) {
+			return common.NewMessage("Razorpay INR-per-USD rate must be a non-negative finite number")
+		}
+	case "RazorpayMinTopUpINR":
+		minimum, err := decimal.NewFromString(value)
+		if err != nil || minimum.IsNegative() {
+			return common.NewMessage("Razorpay minimum top-up must be a non-negative INR amount with at most two decimal places")
+		}
+		minimumPaise := minimum.Mul(decimal.NewFromInt(100))
+		if !minimumPaise.Equal(minimumPaise.Truncate(0)) {
+			return common.NewMessage("Razorpay minimum top-up must be a non-negative INR amount with at most two decimal places")
+		}
+		minimumFloat, err := strconv.ParseFloat(value, 64)
+		if err != nil || math.IsInf(minimumFloat, 0) || math.IsNaN(minimumFloat) {
+			return common.NewMessage("Razorpay minimum top-up must be a non-negative INR amount with at most two decimal places")
+		}
+	}
 	if key == operation_setting.ToolPriceOptionKey {
 		return operation_setting.ValidateToolPricesJSON(value)
 	}
@@ -298,6 +334,10 @@ func UpdateOption(key string, value string) error {
 	}
 	if IsModelPricingOption(key) {
 		return UpdateModelPricingOptions(map[string]string{key: value})
+	}
+	switch key {
+	case "RazorpayKeyId", "RazorpayKeySecret", "RazorpayWebhookSecret", "RazorpayINRPerUSD", "RazorpayMinTopUpINR":
+		return UpdateOptionsBulk(map[string]string{key: value})
 	}
 	if err := validateOptionValue(key, value); err != nil {
 		return err
@@ -549,6 +589,16 @@ func updateOptionMap(key string, value string) (err error) {
 		operation_setting.USDExchangeRate, _ = strconv.ParseFloat(value, 64)
 	case "MinTopUp":
 		operation_setting.MinTopUp, _ = strconv.Atoi(value)
+	case "RazorpayKeyId":
+		setting.RazorpayKeyID = strings.TrimSpace(value)
+	case "RazorpayKeySecret":
+		setting.RazorpayKeySecret = value
+	case "RazorpayWebhookSecret":
+		setting.RazorpayWebhookSecret = value
+	case "RazorpayINRPerUSD":
+		setting.RazorpayINRPerUSD, _ = strconv.ParseFloat(value, 64)
+	case "RazorpayMinTopUpINR":
+		setting.RazorpayMinTopUpINR, _ = strconv.ParseFloat(value, 64)
 	case "StripeApiSecret":
 		setting.StripeApiSecret = value
 	case "StripeWebhookSecret":

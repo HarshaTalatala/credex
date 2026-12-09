@@ -26,6 +26,7 @@ type TopUp struct {
 }
 
 const (
+	PaymentMethodRazorpay     = "razorpay"
 	PaymentMethodStripe       = "stripe"
 	PaymentMethodCreem        = "creem"
 	PaymentMethodWaffo        = "waffo"
@@ -34,6 +35,7 @@ const (
 )
 
 const (
+	PaymentProviderRazorpay     = "razorpay"
 	PaymentProviderEpay         = "epay"
 	PaymentProviderStripe       = "stripe"
 	PaymentProviderCreem        = "creem"
@@ -472,6 +474,10 @@ func ManualCompleteTopUp(tradeNo string, callerIp string) error {
 		// 幂等处理：已成功直接返回
 		if topUp.Status == common.TopUpStatusSuccess {
 			return nil
+		}
+
+		if topUp.PaymentProvider == PaymentProviderRazorpay {
+			return common.NewMessage("Razorpay top-up orders cannot be completed manually")
 		}
 
 		if topUp.Status != common.TopUpStatusPending {

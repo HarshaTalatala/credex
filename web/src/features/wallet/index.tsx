@@ -41,6 +41,7 @@ import {
   useCreemPayment,
   useWaffoPayment,
   useWaffoPancakePayment,
+  useRazorpayPayment,
 } from './hooks'
 import {
   getDefaultPaymentType,
@@ -74,6 +75,11 @@ export function Wallet(props: WalletProps) {
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false)
   const [transferDialogOpen, setTransferDialogOpen] = useState(false)
   const [billingDialogOpen, setBillingDialogOpen] = useState(false)
+  const [billingHistoryRefreshVersion, setBillingHistoryRefreshVersion] =
+    useState(0)
+  const pendingBillingHistoryRefreshRef = useRef<
+    ((succeeded: boolean) => void) | null
+  >(null)
   const [redemptionCode, setRedemptionCode] = useState('')
   const [creemDialogOpen, setCreemDialogOpen] = useState(false)
   const [selectedCreemProduct, setSelectedCreemProduct] =
@@ -110,20 +116,50 @@ export function Wallet(props: WalletProps) {
     useWaffoPancakePayment()
 
   // Fetch and refresh user data
-  const fetchUser = useCallback(async () => {
+  const refreshUser = useCallback(async (): Promise<boolean> => {
     try {
       setUserLoading(true)
       const response = await getSelf()
       if (response.success && response.data) {
         setUser(response.data as UserWalletData)
+        return true
       }
+      return false
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error('Failed to fetch user data:', error)
+      return false
     } finally {
       setUserLoading(false)
     }
   }, [])
+
+  const fetchUser = useCallback(async () => {
+    await refreshUser()
+  }, [refreshUser])
+
+  const handleBillingHistoryRefresh = useCallback((succeeded: boolean) => {
+    const resolveRefresh = pendingBillingHistoryRefreshRef.current
+    if (!resolveRefresh) return
+    pendingBillingHistoryRefreshRef.current = null
+    resolveRefresh(succeeded)
+  }, [])
+
+  const handleRazorpaySettlement = useCallback(async () => {
+    const historyRefresh = new Promise<boolean>((resolve) => {
+      pendingBillingHistoryRefreshRef.current = resolve
+      setBillingHistoryRefreshVersion((version) => version + 1)
+    })
+    const [walletRefreshed, historyRefreshed] = await Promise.all([
+      refreshUser(),
+      historyRefresh,
+    ])
+    if (!walletRefreshed || !historyRefreshed) {
+      throw new Error('Wallet balance or billing history refresh failed')
+    }
+  }, [refreshUser])
+  const { processing: razorpayProcessing, processRazorpayPayment } =
+    useRazorpayPayment(handleRazorpaySettlement)
 
   useEffect(() => {
     fetchUser()
@@ -328,6 +364,8 @@ export function Wallet(props: WalletProps) {
                   enableWaffoPancakeTopup={
                     topupInfo?.enable_waffo_pancake_topup
                   }
+                  onRazorpayTopup={processRazorpayPayment}
+                  razorpayProcessing={razorpayProcessing}
                 />
               </div>
 
@@ -376,6 +414,8 @@ export function Wallet(props: WalletProps) {
       <BillingHistoryDialog
         open={billingDialogOpen}
         onOpenChange={setBillingDialogOpen}
+        refreshVersion={billingHistoryRefreshVersion}
+        onRefreshComplete={handleBillingHistoryRefresh}
       />
 
       <CreemConfirmDialog

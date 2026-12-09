@@ -59,6 +59,36 @@ export type WaffoPancakePaymentResponse = ApiResponse<
     }
   | string
 >
+export type RazorpayOrderResponse = ApiResponse<RazorpayOrder>
+export type RazorpayVerificationResponse = ApiResponse<RazorpayVerification>
+
+export interface RazorpayOrderRequest {
+  /** Amount to collect in INR */
+  amount: number
+}
+
+export interface RazorpayOrder {
+  /** Public Razorpay Test Mode Key ID */
+  key_id: string
+  /** Razorpay order ID created by the backend */
+  order_id: string
+  /** Amount in paise */
+  amount: number
+  currency: 'INR'
+}
+
+export interface RazorpayVerificationRequest {
+  razorpay_order_id: string
+  razorpay_payment_id: string
+  razorpay_signature: string
+}
+
+export interface RazorpayVerification {
+  verified: boolean
+  settled: boolean
+  already_settled: boolean
+  order_id: string
+}
 
 /**
  * Creem product configuration
@@ -124,6 +154,10 @@ export interface TopupInfo {
   enable_online_topup: boolean
   /** Whether Stripe topup is enabled */
   enable_stripe_topup: boolean
+  /** Whether Razorpay INR topup is enabled */
+  enable_razorpay_topup?: boolean
+  /** Minimum Razorpay topup amount in INR */
+  razorpay_min_topup_inr?: number
   /** Available payment methods */
   pay_methods: PaymentMethod[]
   /** Minimum topup amount for online topup */
@@ -265,6 +299,8 @@ export interface TopupRecord {
   trade_no: string
   /** Payment method type */
   payment_method: string
+  /** Payment provider identifier */
+  payment_provider?: string
   /** Creation timestamp */
   create_time: number
   /** Completion timestamp */

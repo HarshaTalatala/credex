@@ -323,6 +323,11 @@ export type BillingSettings = {
   'payment_setting.compliance_confirmed_at': number
   'payment_setting.compliance_confirmed_by': number
   'payment_setting.compliance_confirmed_ip': string
+  RazorpayKeyId: string
+  RazorpayKeySecret: string
+  RazorpayWebhookSecret: string
+  RazorpayINRPerUSD: number
+  RazorpayMinTopUpINR: number
   StripeApiSecret: string
   StripeWebhookSecret: string
   StripePriceId: string

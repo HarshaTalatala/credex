@@ -61,6 +61,7 @@ var accessTokenExemptRoutes = []string{
 	// Payment callbacks.
 	"POST /api/stripe/webhook",
 	"POST /api/creem/webhook",
+	"POST /api/razorpay/webhook",
 	"POST /api/waffo/webhook",
 	"POST /api/waffo-pancake/webhook/:env",
 	"GET /api/user/epay/notify",
@@ -178,6 +179,18 @@ func TestDashboardPerfMetricsRequiresAdminReadAccess(t *testing.T) {
 			assert.Equal(t, tc.want, recorder.Code)
 			assert.Contains(t, recorder.Header().Get("Cache-Control"), "no-store")
 		})
+	}
+}
+
+func TestRazorpayPaymentRoutesRequireWalletWriteScope(t *testing.T) {
+	for _, path := range []string{
+		"POST /api/user/razorpay/order",
+		"POST /api/user/razorpay/verify",
+	} {
+		rule, ok := middleware.AccessTokenRouteRule(path)
+		require.True(t, ok, path)
+		assert.Equal(t, "scope", rule.Kind(), path)
+		assert.Equal(t, "wallet:write", rule.Scope(), path)
 	}
 }
 

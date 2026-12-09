@@ -52,6 +52,7 @@ import type {
   WaffoPayMethod,
 } from '../types'
 import { CreemProductsSection } from './creem-products-section'
+import { RazorpayTopupSection } from './razorpay-topup-section'
 
 interface RechargeFormCardProps {
   topupInfo: TopupInfo | null
@@ -81,6 +82,8 @@ interface RechargeFormCardProps {
   waffoMinTopup?: number
   onWaffoMethodSelect?: (method: WaffoPayMethod, index: number) => void
   enableWaffoPancakeTopup?: boolean
+  onRazorpayTopup?: (amount: number) => Promise<boolean>
+  razorpayProcessing?: boolean
 }
 
 export function RechargeFormCard({
@@ -111,6 +114,8 @@ export function RechargeFormCard({
   waffoMinTopup,
   onWaffoMethodSelect,
   enableWaffoPancakeTopup,
+  onRazorpayTopup,
+  razorpayProcessing = false,
 }: RechargeFormCardProps) {
   const { t } = useTranslation()
   const [localAmount, setLocalAmount] = useState(topupAmount.toString())
@@ -135,7 +140,8 @@ export function RechargeFormCard({
     topupInfo?.enable_stripe_topup ||
     enableWaffoTopup ||
     enableWaffoPancakeTopup
-  const hasAnyTopup = hasConfigurableTopup || enableCreemTopup
+  const hasAnyTopup =
+    hasConfigurableTopup || enableCreemTopup || topupInfo?.enable_razorpay_topup
   const hasStandardPaymentMethods =
     Array.isArray(topupInfo?.pay_methods) && topupInfo.pay_methods.length > 0
   const hasWaffoPaymentMethods =
@@ -485,6 +491,13 @@ export function RechargeFormCard({
                   </div>
                 )}
             </>
+          )}
+          {topupInfo?.enable_razorpay_topup && onRazorpayTopup && (
+            <RazorpayTopupSection
+              minimumINR={topupInfo.razorpay_min_topup_inr ?? 0}
+              processing={razorpayProcessing}
+              onPay={onRazorpayTopup}
+            />
           )}
         </div>
       ) : (

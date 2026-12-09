@@ -19,8 +19,10 @@ import (
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/setting/system_setting"
 	"github.com/gin-gonic/gin"
+	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 func confirmPaymentComplianceForTest(t *testing.T) {
@@ -57,6 +59,159 @@ func TestStripeWebhookEnabledRequiresTopUpAndWebhookConfig(t *testing.T) {
 
 	setting.StripePriceId = ""
 	require.False(t, isStripeWebhookEnabled())
+}
+
+func TestRazorpayTopUpRequiresTestCredentialsAndPricing(t *testing.T) {
+	confirmPaymentComplianceForTest(t)
+	originalKeyID := setting.RazorpayKeyID
+	originalKeySecret := setting.RazorpayKeySecret
+	originalWebhookSecret := setting.RazorpayWebhookSecret
+	originalRate := setting.RazorpayINRPerUSD
+	originalMinimum := setting.RazorpayMinTopUpINR
+	t.Cleanup(func() {
+		setting.RazorpayKeyID = originalKeyID
+		setting.RazorpayKeySecret = originalKeySecret
+		setting.RazorpayWebhookSecret = originalWebhookSecret
+		setting.RazorpayINRPerUSD = originalRate
+		setting.RazorpayMinTopUpINR = originalMinimum
+	})
+
+	setting.RazorpayKeyID = "rzp_live_demo"
+	setting.RazorpayKeySecret = "key-secret"
+	setting.RazorpayWebhookSecret = "webhook-secret"
+	setting.RazorpayINRPerUSD = 83
+	setting.RazorpayMinTopUpINR = 1
+	require.False(t, isRazorpayTopUpEnabled())
+	require.False(t, isRazorpayWebhookEnabled())
+	require.False(t, isRazorpayCheckoutVerificationEnabled())
+
+	setting.RazorpayKeyID = "rzp_test_demo"
+	setting.RazorpayWebhookSecret = ""
+	require.False(t, isRazorpayTopUpEnabled())
+	require.False(t, isRazorpayWebhookEnabled())
+	require.True(t, isRazorpayCheckoutVerificationEnabled())
+	setting.RazorpayWebhookSecret = "webhook-secret"
+	require.True(t, isRazorpayTopUpEnabled())
+	require.True(t, isRazorpayWebhookEnabled())
+
+	setting.RazorpayKeySecret = ""
+	require.False(t, isRazorpayTopUpEnabled())
+	require.False(t, isRazorpayWebhookEnabled())
+	require.False(t, isRazorpayCheckoutVerificationEnabled())
+	setting.RazorpayKeySecret = "key-secret"
+	setting.RazorpayINRPerUSD = 0
+	require.False(t, isRazorpayTopUpEnabled())
+	require.True(t, isRazorpayWebhookEnabled())
+	require.True(t, isRazorpayCheckoutVerificationEnabled())
+	setting.RazorpayINRPerUSD = 83
+	setting.RazorpayMinTopUpINR = 0
+	require.False(t, isRazorpayTopUpEnabled())
+	require.True(t, isRazorpayWebhookEnabled())
+	require.True(t, isRazorpayCheckoutVerificationEnabled())
+	setting.RazorpayMinTopUpINR = 1
+	operation_setting.GetPaymentSetting().ComplianceConfirmed = false
+	require.False(t, isRazorpayTopUpEnabled())
+	require.False(t, isRazorpayWebhookEnabled())
+	require.False(t, isRazorpayCheckoutVerificationEnabled())
+}
+
+func TestRazorpayOptionsValidateTestModeAndHideSecrets(t *testing.T) {
+	originalDB := model.DB
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&model.Option{}))
+	model.DB = db
+	t.Cleanup(func() {
+		model.DB = originalDB
+		sqlDB, dbErr := db.DB()
+		if dbErr == nil {
+			require.NoError(t, sqlDB.Close())
+		}
+	})
+
+	originalKeyID := setting.RazorpayKeyID
+	originalKeySecret := setting.RazorpayKeySecret
+	originalWebhookSecret := setting.RazorpayWebhookSecret
+	originalRate := setting.RazorpayINRPerUSD
+	originalMinimum := setting.RazorpayMinTopUpINR
+	common.OptionMapRWMutex.RLock()
+	originalOptionMap := maps.Clone(common.OptionMap)
+	common.OptionMapRWMutex.RUnlock()
+	t.Cleanup(func() {
+		setting.RazorpayKeyID = originalKeyID
+		setting.RazorpayKeySecret = originalKeySecret
+		setting.RazorpayWebhookSecret = originalWebhookSecret
+		setting.RazorpayINRPerUSD = originalRate
+		setting.RazorpayMinTopUpINR = originalMinimum
+		common.OptionMapRWMutex.Lock()
+		common.OptionMap = originalOptionMap
+		common.OptionMapRWMutex.Unlock()
+	})
+
+	common.OptionMapRWMutex.Lock()
+	common.OptionMap = make(map[string]string)
+	common.OptionMapRWMutex.Unlock()
+	require.Error(t, model.UpdateOption("RazorpayKeyId", "rzp_live_demo"))
+	require.Error(t, model.UpdateOption("RazorpayINRPerUSD", "not-a-number"))
+	require.Error(t, model.UpdateOption("RazorpayINRPerUSD", "-1"))
+	require.Error(t, model.UpdateOption("RazorpayINRPerUSD", "NaN"))
+	require.Error(t, model.UpdateOption("RazorpayINRPerUSD", "1e309"))
+	require.Error(t, model.UpdateOption("RazorpayMinTopUpINR", "not-a-number"))
+	require.Error(t, model.UpdateOption("RazorpayMinTopUpINR", "-0.01"))
+	require.Error(t, model.UpdateOption("RazorpayMinTopUpINR", "1.001"))
+	require.Error(t, model.UpdateOption("RazorpayMinTopUpINR", "1e309"))
+	require.NoError(t, model.UpdateOption("RazorpayINRPerUSD", "0"))
+	require.NoError(t, model.UpdateOption("RazorpayMinTopUpINR", "0"))
+
+	require.NoError(t, model.UpdateOption("RazorpayKeyId", "rzp_test_demo"))
+	require.NoError(t, model.UpdateOption("RazorpayKeySecret", "server-key-secret"))
+	require.NoError(t, model.UpdateOption("RazorpayWebhookSecret", "server-webhook-secret"))
+	require.NoError(t, model.UpdateOption("RazorpayINRPerUSD", "83.25"))
+	require.NoError(t, model.UpdateOption("RazorpayMinTopUpINR", "1.25"))
+	assert.Equal(t, "rzp_test_demo", setting.RazorpayKeyID)
+	assert.Equal(t, 83.25, setting.RazorpayINRPerUSD)
+	assert.Equal(t, 1.25, setting.RazorpayMinTopUpINR)
+	for key, expected := range map[string]string{
+		"RazorpayKeyId":         "rzp_test_demo",
+		"RazorpayKeySecret":     "server-key-secret",
+		"RazorpayWebhookSecret": "server-webhook-secret",
+		"RazorpayINRPerUSD":     "83.25",
+		"RazorpayMinTopUpINR":   "1.25",
+	} {
+		var stored model.Option
+		require.NoError(t, db.First(&stored, "key = ?", key).Error)
+		assert.Equal(t, expected, stored.Value)
+	}
+
+	recorder := httptest.NewRecorder()
+	context, _ := gin.CreateTestContext(recorder)
+	context.Request = httptest.NewRequest(http.MethodGet, "/api/option/", nil)
+	GetOptions(context)
+	var response struct {
+		Success bool           `json:"success"`
+		Data    []model.Option `json:"data"`
+	}
+	require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
+	require.True(t, response.Success)
+	returned := make(map[string]string, len(response.Data))
+	for _, option := range response.Data {
+		returned[option.Key] = option.Value
+	}
+	assert.Equal(t, "rzp_test_demo", returned["RazorpayKeyId"])
+	assert.NotContains(t, returned, "RazorpayKeySecret")
+	assert.NotContains(t, returned, "RazorpayWebhookSecret")
+
+	require.NoError(t, db.Exec(`CREATE TRIGGER fail_razorpay_option_update
+BEFORE UPDATE ON options
+BEGIN
+SELECT RAISE(ABORT, 'simulated persistence failure');
+END;`).Error)
+	err = model.UpdateOption("RazorpayKeyId", "rzp_test_persist_failure")
+	require.Error(t, err)
+	assert.Equal(t, "rzp_test_demo", setting.RazorpayKeyID)
+	common.OptionMapRWMutex.RLock()
+	assert.Equal(t, "rzp_test_demo", common.OptionMap["RazorpayKeyId"])
+	common.OptionMapRWMutex.RUnlock()
 }
 
 func TestCreemWebhookEnabledRequiresTopUpAndWebhookConfig(t *testing.T) {

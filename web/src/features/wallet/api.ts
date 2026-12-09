@@ -39,6 +39,10 @@ import type {
   WaffoPaymentResponse,
   WaffoPancakePaymentRequest,
   WaffoPancakePaymentResponse,
+  RazorpayOrderRequest,
+  RazorpayOrderResponse,
+  RazorpayVerificationRequest,
+  RazorpayVerificationResponse,
 } from './types'
 
 // ============================================================================
@@ -176,6 +180,30 @@ export async function requestWaffoPancakePayment(
   request: WaffoPancakePaymentRequest
 ): Promise<WaffoPancakePaymentResponse> {
   const res = await api.post('/api/user/waffo-pancake/pay', request, {
+    skipBusinessError: true,
+  } as Record<string, unknown>)
+  return res.data
+}
+
+/**
+ * Create a Razorpay Test Mode order for an INR top-up.
+ */
+export async function requestRazorpayOrder(
+  request: RazorpayOrderRequest
+): Promise<RazorpayOrderResponse> {
+  const res = await api.post('/api/user/razorpay/order', request, {
+    skipBusinessError: true,
+  } as Record<string, unknown>)
+  return res.data
+}
+
+/**
+ * Verify a Razorpay Checkout payment on the backend.
+ */
+export async function verifyRazorpayPayment(
+  request: RazorpayVerificationRequest
+): Promise<RazorpayVerificationResponse> {
+  const res = await api.post('/api/user/razorpay/verify', request, {
     skipBusinessError: true,
   } as Record<string, unknown>)
   return res.data

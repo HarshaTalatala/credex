@@ -101,6 +101,8 @@ export interface CurrencyFormatOptions {
   compact?: boolean
   /** Whether to include the currency/custom symbol. Token displays are unchanged. */
   showSymbol?: boolean
+  /** Minimum fraction digits for currency amounts */
+  minimumFractionDigits?: number
   /** Locale used for number formatting (defaults to the runtime locale) */
   locale?: Intl.LocalesArgument | undefined
 }
@@ -137,6 +139,7 @@ const DEFAULT_FORMAT_OPTIONS: ResolvedCurrencyFormatOptions = {
   minimumNonZero: 0,
   compact: false,
   showSymbol: true,
+  minimumFractionDigits: 0,
   locale: undefined,
 }
 
@@ -240,6 +243,9 @@ function mergeOptions(
       options.minimumNonZero ?? DEFAULT_FORMAT_OPTIONS.minimumNonZero,
     compact: options.compact ?? DEFAULT_FORMAT_OPTIONS.compact,
     showSymbol: options.showSymbol ?? DEFAULT_FORMAT_OPTIONS.showSymbol,
+    minimumFractionDigits:
+      options.minimumFractionDigits ??
+      DEFAULT_FORMAT_OPTIONS.minimumFractionDigits,
     locale: options.locale ?? DEFAULT_FORMAT_OPTIONS.locale,
   }
 }
@@ -322,14 +328,19 @@ function formatCurrencyValue(
     options.digitsLarge,
     options.digitsSmall
   )
+  const maximumDigits = options.compact ? 1 : digits
+  const minimumDigits = Math.min(
+    maximumDigits,
+    Math.max(0, Math.trunc(options.minimumFractionDigits))
+  )
   const adjustedValue = adjustForMinimum(value, digits, options.minimumNonZero)
 
   if (meta.kind === 'currency') {
     if (!options.showSymbol) {
       return new Intl.NumberFormat(options.locale, {
         notation: options.compact ? 'compact' : 'standard',
-        minimumFractionDigits: 0,
-        maximumFractionDigits: options.compact ? 1 : digits,
+        minimumFractionDigits: minimumDigits,
+        maximumFractionDigits: maximumDigits,
       }).format(adjustedValue)
     }
 
@@ -338,16 +349,16 @@ function formatCurrencyValue(
       currency: meta.currencyCode,
       currencyDisplay: 'narrowSymbol',
       notation: options.compact ? 'compact' : 'standard',
-      minimumFractionDigits: 0,
-      maximumFractionDigits: options.compact ? 1 : digits,
+      minimumFractionDigits: minimumDigits,
+      maximumFractionDigits: maximumDigits,
     }).format(adjustedValue)
     return formatted
   }
 
   const decimal = new Intl.NumberFormat(options.locale, {
     notation: options.compact ? 'compact' : 'standard',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: options.compact ? 1 : digits,
+    minimumFractionDigits: minimumDigits,
+    maximumFractionDigits: maximumDigits,
   }).format(adjustedValue)
 
   return options.showSymbol ? `${meta.symbol} ${decimal}` : decimal
@@ -634,4 +645,24 @@ export function formatLocalCurrencyAmount(
   const merged = mergeOptions(options)
 
   return formatCurrencyValue(amount, merged, meta)
+}
+
+/**
+ * Format a monetary amount in its explicit currency without applying the
+ * application's configured display currency or exchange rate.
+ */
+export function formatAmountInCurrency(
+  amount: number | null | undefined,
+  currencyCode: string,
+  options?: CurrencyFormatOptions
+): string {
+  if (amount == null || !Number.isFinite(amount)) return '-'
+
+  const merged = mergeOptions(options)
+  return formatCurrencyValue(amount, merged, {
+    kind: 'currency',
+    symbol: '',
+    currencyCode,
+    exchangeRate: 1,
+  })
 }

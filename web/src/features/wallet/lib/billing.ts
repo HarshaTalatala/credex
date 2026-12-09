@@ -60,6 +60,7 @@ export function getStatusConfig(status: TopupStatus): StatusConfig {
  */
 export const PAYMENT_METHOD_NAMES: Record<string, string> = {
   stripe: 'Stripe',
+  razorpay: 'Razorpay',
   alipay: 'Alipay',
   wxpay: 'WeChat Pay',
   waffo: 'Waffo',
@@ -73,7 +74,7 @@ export function getPaymentMethodName(
   t?: (key: string) => string
 ): string {
   const name = PAYMENT_METHOD_NAMES[method] || method
-  return t ? t(name) : name
+  return t && name !== 'Razorpay' ? t(name) : name
 }
 
 /**

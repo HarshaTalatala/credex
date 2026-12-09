@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Search, Copy, Check, ChevronLeft, ChevronRight } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { Dialog } from '@/components/dialog'
@@ -45,8 +45,8 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
-import { formatCurrencyFromUSD } from '@/lib/currency'
-import { formatNumber } from '@/lib/format'
+import { formatAmountInCurrency, formatCurrencyFromUSD } from '@/lib/currency'
+import { formatNumber, formatQuota } from '@/lib/format'
 
 import { useBillingHistory } from '../../hooks/use-billing-history'
 import {
@@ -58,11 +58,15 @@ import {
 interface BillingHistoryDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  refreshVersion?: number
+  onRefreshComplete?: (succeeded: boolean) => void
 }
 
 export function BillingHistoryDialog({
   open,
   onOpenChange,
+  refreshVersion = 0,
+  onRefreshComplete,
 }: BillingHistoryDialogProps) {
   const { t } = useTranslation()
   const {
@@ -78,12 +82,22 @@ export function BillingHistoryDialog({
     handlePageSizeChange,
     handleSearch,
     handleCompleteOrder,
+    refresh,
   } = useBillingHistory()
 
   const [confirmTradeNo, setConfirmTradeNo] = useState<string | null>(null)
   const { copyToClipboard, copiedText } = useCopyToClipboard({ notify: false })
 
   const totalPages = Math.ceil(total / pageSize)
+
+  useEffect(() => {
+    if (refreshVersion > 0) {
+      void refresh().then(
+        (succeeded) => onRefreshComplete?.(succeeded),
+        () => onRefreshComplete?.(false)
+      )
+    }
+  }, [onRefreshComplete, refresh, refreshVersion])
 
   const handleConfirmComplete = async () => {
     if (confirmTradeNo) {
@@ -188,6 +202,9 @@ export function BillingHistoryDialog({
               <div className='space-y-3'>
                 {records.map((record) => {
                   const statusConfig = getStatusConfig(record.status)
+                  const isRazorpay =
+                    record.payment_provider === 'razorpay' ||
+                    record.payment_method === 'razorpay'
                   return (
                     <div
                       key={record.id}
@@ -240,7 +257,10 @@ export function BillingHistoryDialog({
                             {t('Payment Method')}
                           </Label>
                           <div className='text-sm font-medium'>
-                            {getPaymentMethodName(record.payment_method, t)}
+                            {getPaymentMethodName(
+                              isRazorpay ? 'razorpay' : record.payment_method,
+                              t
+                            )}
                           </div>
                         </div>
                         <div className='space-y-1'>
@@ -248,11 +268,13 @@ export function BillingHistoryDialog({
                             {t('Amount')}
                           </Label>
                           <div className='text-sm font-semibold'>
-                            {formatCurrencyFromUSD(record.amount, {
-                              digitsLarge: 2,
-                              digitsSmall: 2,
-                              abbreviate: false,
-                            })}
+                            {isRazorpay
+                              ? formatQuota(record.amount)
+                              : formatCurrencyFromUSD(record.amount, {
+                                  digitsLarge: 2,
+                                  digitsSmall: 2,
+                                  abbreviate: false,
+                                })}
                           </div>
                         </div>
                         <div className='space-y-1'>
@@ -260,7 +282,15 @@ export function BillingHistoryDialog({
                             {t('Payment')}
                           </Label>
                           <div className='text-sm font-semibold text-red-600'>
-                            {formatNumber(record.money)}
+                            {isRazorpay
+                              ? formatAmountInCurrency(record.money, 'INR', {
+                                  locale: 'en-IN',
+                                  digitsLarge: 2,
+                                  digitsSmall: 2,
+                                  minimumFractionDigits: 2,
+                                  abbreviate: false,
+                                })
+                              : formatNumber(record.money)}
                           </div>
                         </div>
                       </div>

@@ -26,6 +26,7 @@ import { toast } from 'sonner'
 import * as z from 'zod'
 
 import { JsonCodeEditor } from '@/components/json-code-editor'
+import { PasswordInput } from '@/components/password-input'
 import { RiskAcknowledgementDialog } from '@/components/risk-acknowledgement-dialog'
 import {
   Alert,
@@ -161,6 +162,11 @@ const paymentSchema = z.object({
   StripeUnitPrice: z.coerce.number().min(0),
   StripeMinTopUp: z.coerce.number().min(0),
   StripePromotionCodesEnabled: z.boolean(),
+  RazorpayKeyId: z.string(),
+  RazorpayKeySecret: z.string(),
+  RazorpayWebhookSecret: z.string(),
+  RazorpayINRPerUSD: z.coerce.number().min(0),
+  RazorpayMinTopUpINR: z.coerce.number().min(0),
   CreemApiKey: z.string(),
   CreemWebhookSecret: z.string(),
   CreemTestMode: z.boolean(),
@@ -444,6 +450,11 @@ export function PaymentSettingsSection({
       PayMethods: values.PayMethods.trim(),
       AmountOptions: values.AmountOptions.trim(),
       AmountDiscount: values.AmountDiscount.trim(),
+      RazorpayKeyId: values.RazorpayKeyId.trim(),
+      RazorpayKeySecret: values.RazorpayKeySecret.trim(),
+      RazorpayWebhookSecret: values.RazorpayWebhookSecret.trim(),
+      RazorpayINRPerUSD: values.RazorpayINRPerUSD,
+      RazorpayMinTopUpINR: values.RazorpayMinTopUpINR,
       StripeApiSecret: values.StripeApiSecret.trim(),
       StripeWebhookSecret: values.StripeWebhookSecret.trim(),
       StripePriceId: values.StripePriceId.trim(),
@@ -491,6 +502,11 @@ export function PaymentSettingsSection({
       PayMethods: initialRef.current.PayMethods.trim(),
       AmountOptions: initialRef.current.AmountOptions.trim(),
       AmountDiscount: initialRef.current.AmountDiscount.trim(),
+      RazorpayKeyId: initialRef.current.RazorpayKeyId.trim(),
+      RazorpayKeySecret: initialRef.current.RazorpayKeySecret.trim(),
+      RazorpayWebhookSecret: initialRef.current.RazorpayWebhookSecret.trim(),
+      RazorpayINRPerUSD: initialRef.current.RazorpayINRPerUSD,
+      RazorpayMinTopUpINR: initialRef.current.RazorpayMinTopUpINR,
       StripeApiSecret: initialRef.current.StripeApiSecret.trim(),
       StripeWebhookSecret: initialRef.current.StripeWebhookSecret.trim(),
       StripePriceId: initialRef.current.StripePriceId.trim(),
@@ -604,6 +620,44 @@ export function PaymentSettingsSection({
       updates.push({
         key: 'payment_setting.amount_discount',
         value: sanitized.AmountDiscount,
+      })
+    }
+
+    if (
+      sanitized.RazorpayKeySecret &&
+      sanitized.RazorpayKeySecret !== initial.RazorpayKeySecret
+    ) {
+      updates.push({
+        key: 'RazorpayKeySecret',
+        value: sanitized.RazorpayKeySecret,
+      })
+    }
+
+    if (
+      sanitized.RazorpayWebhookSecret &&
+      sanitized.RazorpayWebhookSecret !== initial.RazorpayWebhookSecret
+    ) {
+      updates.push({
+        key: 'RazorpayWebhookSecret',
+        value: sanitized.RazorpayWebhookSecret,
+      })
+    }
+
+    if (sanitized.RazorpayKeyId !== initial.RazorpayKeyId) {
+      updates.push({ key: 'RazorpayKeyId', value: sanitized.RazorpayKeyId })
+    }
+
+    if (sanitized.RazorpayINRPerUSD !== initial.RazorpayINRPerUSD) {
+      updates.push({
+        key: 'RazorpayINRPerUSD',
+        value: sanitized.RazorpayINRPerUSD,
+      })
+    }
+
+    if (sanitized.RazorpayMinTopUpINR !== initial.RazorpayMinTopUpINR) {
+      updates.push({
+        key: 'RazorpayMinTopUpINR',
+        value: sanitized.RazorpayMinTopUpINR,
       })
     }
 
@@ -925,10 +979,11 @@ export function PaymentSettingsSection({
           />
           <Tabs defaultValue='general' className='min-w-0'>
             <div className='overflow-x-auto pb-1'>
-              <TabsList className='grid min-w-[44rem] grid-cols-6'>
+              <TabsList className='grid min-w-[52rem] grid-cols-7'>
                 <TabsTrigger value='general'>{t('General')}</TabsTrigger>
                 <TabsTrigger value='epay'>Epay</TabsTrigger>
                 <TabsTrigger value='stripe'>{t('Stripe')}</TabsTrigger>
+                <TabsTrigger value='razorpay'>{t('Razorpay top-up')}</TabsTrigger>
                 <TabsTrigger value='creem'>Creem</TabsTrigger>
                 <TabsTrigger value='waffo-pancake'>Waffo Pancake</TabsTrigger>
                 <TabsTrigger value='waffo'>Waffo</TabsTrigger>
@@ -1574,6 +1629,142 @@ export function PaymentSettingsSection({
                           />
                         </FormControl>
                       </SettingsSwitchItem>
+                    )}
+                  />
+                </div>
+              </div>
+            </TabsContent>
+
+            <TabsContent value='razorpay' className={paymentTabContentClassName}>
+              <div className='space-y-4'>
+                <div>
+                  <h3 className='text-lg font-medium'>
+                    {t('Razorpay top-up')}
+                  </h3>
+                  <p className='text-muted-foreground text-sm'>
+                    {t('Use Razorpay Test Mode credentials for INR top-ups.')}
+                  </p>
+                </div>
+
+                <div className='grid gap-6 md:grid-cols-2'>
+                  <FormField
+                    control={form.control}
+                    name='RazorpayKeyId'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Razorpay Key ID')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            autoComplete='off'
+                            placeholder='rzp_test_...'
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          {t(
+                            'Use a Test Mode Key ID beginning with rzp_test_.'
+                          )}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name='RazorpayKeySecret'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('API secret')}</FormLabel>
+                        <FormControl>
+                          <PasswordInput
+                            autoComplete='new-password'
+                            placeholder={t(
+                              'Leave blank to keep the saved secret.'
+                            )}
+                            {...field}
+                            onChange={(event) =>
+                              field.onChange(event.target.value)
+                            }
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          {t('Leave blank to keep the saved secret.')}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name='RazorpayWebhookSecret'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Webhook secret')}</FormLabel>
+                        <FormControl>
+                          <PasswordInput
+                            autoComplete='new-password'
+                            placeholder={t(
+                              'Leave blank to keep the saved secret.'
+                            )}
+                            {...field}
+                            onChange={(event) =>
+                              field.onChange(event.target.value)
+                            }
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          {t('Leave blank to keep the saved secret.')}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name='RazorpayINRPerUSD'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('INR per USD')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            type='number'
+                            min={0}
+                            step='0.01'
+                            {...safeNumberFieldProps(field)}
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          {t(
+                            'INR per USD rate used for Razorpay wallet quota conversion.'
+                          )}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name='RazorpayMinTopUpINR'
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('Minimum top-up (INR)')}</FormLabel>
+                        <FormControl>
+                          <Input
+                            type='number'
+                            min={0}
+                            step='0.01'
+                            {...safeNumberFieldProps(field)}
+                          />
+                        </FormControl>
+                        <FormDescription>
+                          {t('Smallest INR amount users can top up with Razorpay.')}
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
                     )}
                   />
                 </div>

@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"math"
 	"strings"
 
 	"github.com/QuantumNous/new-api/setting"
@@ -9,6 +10,35 @@ import (
 
 func isPaymentComplianceConfirmed() bool {
 	return operation_setting.IsPaymentComplianceConfirmed()
+}
+
+func isRazorpayWebhookCredentialsConfigured() bool {
+	return strings.HasPrefix(strings.TrimSpace(setting.RazorpayKeyID), setting.RazorpayTestKeyIDPrefix) &&
+		strings.TrimSpace(setting.RazorpayKeySecret) != "" &&
+		strings.TrimSpace(setting.RazorpayWebhookSecret) != ""
+}
+
+func isRazorpayTopUpEnabled() bool {
+	if !isPaymentComplianceConfirmed() || !isRazorpayWebhookCredentialsConfigured() {
+		return false
+	}
+	if setting.RazorpayINRPerUSD <= 0 || math.IsNaN(setting.RazorpayINRPerUSD) || math.IsInf(setting.RazorpayINRPerUSD, 0) {
+		return false
+	}
+	if setting.RazorpayMinTopUpINR <= 0 || math.IsNaN(setting.RazorpayMinTopUpINR) || math.IsInf(setting.RazorpayMinTopUpINR, 0) {
+		return false
+	}
+	return true
+}
+
+func isRazorpayWebhookEnabled() bool {
+	return isPaymentComplianceConfirmed() && isRazorpayWebhookCredentialsConfigured()
+}
+
+func isRazorpayCheckoutVerificationEnabled() bool {
+	return isPaymentComplianceConfirmed() &&
+		strings.HasPrefix(strings.TrimSpace(setting.RazorpayKeyID), setting.RazorpayTestKeyIDPrefix) &&
+		strings.TrimSpace(setting.RazorpayKeySecret) != ""
 }
 
 func isStripeTopUpEnabled() bool {

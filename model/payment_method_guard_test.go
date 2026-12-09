@@ -216,6 +216,22 @@ func TestRechargeEpayCreditsQuotaExactlyOnce(t *testing.T) {
 	assert.Equal(t, 2*500000, getUserQuotaForPaymentGuardTest(t, user.Id))
 }
 
+func TestManualCompleteTopUpRejectsRazorpayOrders(t *testing.T) {
+	truncateTables(t)
+
+	oldQuotaPerUnit := common.QuotaPerUnit
+	common.QuotaPerUnit = 500000
+	t.Cleanup(func() { common.QuotaPerUnit = oldQuotaPerUnit })
+
+	user := insertUserForPaymentGuardTest(t, 500, 7)
+	order := createEpayTestOrder(t, user.Id, "RAZORPAYMANUALGUARD", PaymentProviderRazorpay, common.TopUpStatusPending)
+
+	err := ManualCompleteTopUp(order.TradeNo, "127.0.0.1")
+	require.EqualError(t, err, "Razorpay top-up orders cannot be completed manually")
+	assert.Equal(t, common.TopUpStatusPending, getTopUpStatusForPaymentGuardTest(t, order.TradeNo))
+	assert.Equal(t, 7, getUserQuotaForPaymentGuardTest(t, user.Id))
+}
+
 func TestRechargeEpayKeepsRedisAndDatabaseCreditInSync(t *testing.T) {
 	truncateTables(t)
 	useUserCacheMiniRedis(t)

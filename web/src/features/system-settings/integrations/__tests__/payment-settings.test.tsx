@@ -43,6 +43,11 @@ const defaults: PaymentValues = {
   PayMethods: '[]',
   AmountOptions: '[]',
   AmountDiscount: '{}',
+  RazorpayKeyId: '',
+  RazorpayKeySecret: '',
+  RazorpayWebhookSecret: '',
+  RazorpayINRPerUSD: 0,
+  RazorpayMinTopUpINR: 0,
   StripeApiSecret: '',
   StripeWebhookSecret: '',
   StripePriceId: '',
@@ -95,7 +100,10 @@ function PaymentFixture(props: { values: PaymentValues }) {
   )
 }
 
-async function openEpayTab(values: Partial<PaymentValues> = {}) {
+async function openPaymentTab(
+  tab: string,
+  values: Partial<PaymentValues> = {}
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -105,7 +113,7 @@ async function openEpayTab(values: Partial<PaymentValues> = {}) {
     </QueryClientProvider>
   )
   const user = userEvent.setup()
-  await user.click(screen.getByRole('tab', { name: 'Epay' }))
+  await user.click(screen.getByRole('tab', { name: tab }))
   return user
 }
 
@@ -113,7 +121,7 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('Epay signature type', () => {
   it('shows only the MD5 secret by default and only the RSA keys after choosing RSA', async () => {
-    const user = await openEpayTab()
+    const user = await openPaymentTab('Epay')
     expect(
       screen.getByRole('combobox', { name: 'Signature type' })
     ).toHaveTextContent('MD5')
@@ -141,7 +149,7 @@ describe('Epay signature type', () => {
     const request = vi
       .spyOn(api, 'put')
       .mockResolvedValue({ data: { success: true } })
-    const user = await openEpayTab()
+    const user = await openPaymentTab('Epay')
     await user.click(screen.getByRole('combobox', { name: 'Signature type' }))
     await user.click(screen.getByRole('option', { name: 'RSA' }))
     await user.type(
@@ -173,7 +181,7 @@ describe('Epay signature type', () => {
     const request = vi
       .spyOn(api, 'put')
       .mockResolvedValue({ data: { success: true } })
-    const user = await openEpayTab({
+    const user = await openPaymentTab('Epay', {
       EpaySignType: 'RSA',
       EpayPlatformPublicKey: 'saved-platform-public-key',
     })
@@ -195,5 +203,57 @@ describe('Epay signature type', () => {
       })
     )
     expect(request).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Razorpay settings', () => {
+  it('saves all five Test Mode settings from the admin form', async () => {
+    const request = vi
+      .spyOn(api, 'put')
+      .mockResolvedValue({ data: { success: true } })
+    const user = await openPaymentTab('Razorpay top-up')
+
+    await user.type(
+      screen.getByRole('textbox', { name: 'Razorpay Key ID' }),
+      'rzp_test_fixture'
+    )
+    await user.type(screen.getByLabelText('API secret'), 'api-secret')
+    await user.type(screen.getByLabelText('Webhook secret'), 'webhook-secret')
+    await user.type(screen.getByRole('spinbutton', { name: 'INR per USD' }), '83.25')
+    await user.type(
+      screen.getByRole('spinbutton', { name: 'Minimum top-up (INR)' }),
+      '1.25'
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Save all settings' }))
+
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(5))
+    expect(request.mock.calls.map((call) => call[1])).toEqual([
+      { key: 'RazorpayKeySecret', value: 'api-secret' },
+      { key: 'RazorpayWebhookSecret', value: 'webhook-secret' },
+      { key: 'RazorpayKeyId', value: 'rzp_test_fixture' },
+      { key: 'RazorpayINRPerUSD', value: 83.25 },
+      { key: 'RazorpayMinTopUpINR', value: 1.25 },
+    ])
+  })
+
+  it('does not send redacted Razorpay secrets when saving unrelated settings', async () => {
+    const request = vi
+      .spyOn(api, 'put')
+      .mockResolvedValue({ data: { success: true } })
+    const user = await openPaymentTab('General')
+
+    const price = screen.getByRole('spinbutton', {
+      name: 'Price (local currency / USD)',
+    })
+    await user.clear(price)
+    await user.type(price, '8.3')
+    await user.click(screen.getByRole('button', { name: 'Save all settings' }))
+
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(1))
+    expect(request).toHaveBeenCalledWith(
+      '/api/option/',
+      expect.objectContaining({ key: 'Price' })
+    )
   })
 })
